@@ -1,0 +1,204 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bank Checker - Deteksi Bank</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#f5f3fa;
+  color:#242039;
+}
+header{
+  background:#24143f;
+  color:white;
+  padding:22px 8%;
+}
+header h2{margin:0;font-size:23px}
+header p{margin:7px 0 0;color:#c9bce3;font-size:13px}
+main{
+  max-width:650px;
+  margin:55px auto;
+  padding:0 18px;
+}
+.panel{
+  background:white;
+  border-radius:18px;
+  padding:30px;
+  box-shadow:0 12px 40px #30204b12;
+}
+h1{font-size:27px;margin:0 0 10px}
+.desc{color:#77718a;font-size:14px;line-height:1.6}
+label{display:block;font-weight:bold;margin:25px 0 10px}
+input{
+  width:100%;
+  padding:16px;
+  border:1px solid #ded9e9;
+  border-radius:10px;
+  font-size:17px;
+  outline:none;
+}
+input:focus{border-color:#8152c9}
+button{
+  width:100%;
+  padding:16px;
+  border:0;
+  border-radius:10px;
+  margin-top:16px;
+  background:#7041b5;
+  color:white;
+  font-weight:bold;
+  font-size:15px;
+  cursor:pointer;
+}
+button:disabled{opacity:.6}
+.result{
+  display:none;
+  margin-top:22px;
+  padding:20px;
+  border-radius:12px;
+  background:#f4effb;
+}
+.result h3{margin-top:0;color:#6335a3}
+.item{
+  display:flex;
+  justify-content:space-between;
+  gap:10px;
+  padding:12px 0;
+  border-bottom:1px solid #e4dced;
+}
+.item:last-child{border:0}
+.status{color:#16834b;font-weight:bold}
+.error{color:#c03948;font-size:14px;margin-top:15px}
+footer{text-align:center;color:#888;font-size:12px;margin:25px}
+</style>
+</head>
+<body>
+<header>
+  <h2>◆ BANK CHECKER</h2>
+  <p>Automatic Bank Detection System</p>
+</header>
+
+<main>
+<div class="panel">
+  <h1>Deteksi Bank Otomatis</h1>
+  <p class="desc">Masukkan nomor rekening untuk memeriksa bank dan format nomor rekening secara otomatis.</p>
+
+  <label for="account">Nomor Rekening</label>
+  <input id="account" type="text" inputmode="numeric"
+    placeholder="Masukkan nomor rekening"
+    maxlength="25">
+
+  <button id="check">DETEKSI BANK</button>
+
+  <div class="error" id="error"></div>
+
+  <div class="result" id="result">
+    <h3>Hasil Pemeriksaan</h3>
+    <div class="item"><span>Nama Bank</span><b id="bank">-</b></div>
+    <div class="item"><span>Kode Bank</span><b id="code">-</b></div>
+    <div class="item"><span>Nomor Rekening</span><b id="number">-</b></div>
+    <div class="item"><span>Status Format</span><b class="status" id="status">-</b></div>
+  </div>
+</div>
+<footer>Bank Checker · Pemeriksaan format rekening</footer>
+</main>
+
+<script>
+const API = "https://nusakit.my.id/v1/bank";
+const accountInput = document.getElementById("account");
+const button = document.getElementById("check");
+
+let banks = [];
+
+async function loadBanks(){
+  try{
+    const response = await fetch(API);
+    const json = await response.json();
+    if(!response.ok || !json.success) throw new Error();
+    banks = json.data;
+  }catch(e){
+    document.getElementById("error").textContent =
+      "Daftar bank gagal dimuat. Periksa koneksi internet.";
+  }
+}
+
+button.addEventListener("click", async()=>{
+  const account = accountInput.value.trim();
+  const error = document.getElementById("error");
+  const result = document.getElementById("result");
+
+  error.textContent = "";
+  result.style.display = "none";
+
+  if(!/^\d+$/.test(account)){
+    error.textContent = "Masukkan nomor rekening berupa angka saja.";
+    return;
+  }
+
+  if(!banks.length){
+    error.textContent = "Daftar bank belum tersedia. Muat ulang halaman.";
+    return;
+  }
+
+  const matches = banks.filter(bank =>
+    Array.isArray(bank.accountLength) &&
+    bank.accountLength.includes(account.length)
+  );
+
+  if(!matches.length){
+    error.textContent = "Tidak ditemukan bank dengan panjang rekening tersebut.";
+    return;
+  }
+
+  if(matches.length > 1){
+    error.textContent =
+      "Ada beberapa bank dengan panjang rekening yang sama. Sistem belum dapat memastikan bank hanya dari nomor rekening.";
+    return;
+  }
+
+  const selected = matches[0];
+  button.disabled = true;
+  button.textContent = "MEMERIKSA...";
+
+  try{
+    const response = await fetch(API + "/validate-account",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        bankCode:selected.code,
+        account:account
+      })
+    });
+
+    const json = await response.json();
+
+    if(!response.ok || !json.success) throw new Error("Validasi gagal.");
+
+    document.getElementById("bank").textContent =
+      json.data.bank.name;
+    document.getElementById("code").textContent =
+      json.data.bank.code;
+    document.getElementById("number").textContent = account;
+    document.getElementById("status").textContent =
+      json.data.valid ? "Format valid" : "Tidak valid";
+
+    result.style.display = "block";
+
+  }catch(e){
+    error.textContent =
+      "Pemeriksaan gagal. Silakan coba kembali.";
+  }finally{
+    button.disabled = false;
+    button.textContent = "DETEKSI BANK";
+  }
+});
+
+loadBanks();
+</script>
+</body>
+</html>
